@@ -1,5 +1,7 @@
 package main
 
+import "fmt"
+
 type CPU struct {
 	Registradores [32]uint32
 	PC            uint32
@@ -216,3 +218,89 @@ func (cpu *CPU) ExecutarBranch(instrucao uint32) {
 		cpu.PC += 4
 	}
 }
+
+
+func (cpu *CPU) ExecutarMemoriaBus(instrucao uint32, bus *Bus) {
+	opcode := instrucao & 0x7F
+	rd := uint8((instrucao >> 7) & 0x1F)
+	funct3 := (instrucao >> 12) & 0x7
+	rs1 := uint8((instrucao >> 15) & 0x1F)
+	rs2 := uint8((instrucao >> 20) & 0x1F)
+
+	switch opcode {
+	case 0x03: // LW
+		if funct3 != 2 {
+			return
+		}
+
+		imediato := int32(instrucao) >> 20
+		endereco := uint32(int32(cpu.LerRegistrador(rs1)) + imediato)
+
+		valor := bus.Ler(endereco)
+		cpu.EscreverRegistrador(rd, valor)
+
+	case 0x23: // SW
+		if funct3 != 2 {
+			return
+		}
+
+		imediato := int32(
+			((instrucao >> 25) << 5) | ((instrucao >> 7) & 0x1F),
+		)
+
+		if imediato&0x800 != 0 {
+			imediato |= ^int32(0x7FF)
+		}
+
+		endereco := uint32(int32(cpu.LerRegistrador(rs1)) + imediato)
+		valor := cpu.LerRegistrador(rs2)
+
+		bus.Escrever(endereco, valor)
+
+	default:
+		return
+	}
+
+	cpu.PC += 4
+}
+
+
+
+func (cpu *CPU) Ciclo(bus *Bus) {
+	// FETCH
+	instrucao := bus.Ler(cpu.PC)
+
+	// DECODE
+	opcode := instrucao & 0x7F
+
+	// EXECUTE
+	switch opcode {
+	case 0x33, 0x13:
+		cpu.Executar(instrucao)
+
+	case 0x03, 0x23:
+		cpu.ExecutarMemoriaBus(instrucao, bus)
+
+	case 0x63:
+		cpu.ExecutarBranch(instrucao)
+
+	case 0x0B:
+		cpu.ExecutarBSWAP(instrucao)
+
+	default:
+		fmt.Printf("Instrucao desconhecida: 0x%08X\n", instrucao)
+		cpu.PC += 4
+	}
+}
+
+func (cpu *CPU) ExecutarBSWAP(instrucao uint32) {
+	rd := uint8((instrucao >> 7) & 0x1F)
+	rs1 := uint8((instrucao >> 15) & 0x1F)
+
+	valor := cpu.LerRegistrador(rs1)
+	resultado := BSWAP(valor)
+
+	cpu.EscreverRegistrador(rd, resultado)
+	cpu.PC += 4
+}
+
