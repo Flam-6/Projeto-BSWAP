@@ -1,4 +1,3 @@
-
 package main
 
 import (
@@ -7,24 +6,17 @@ import (
 )
 
 const (
-	RAMInicio uint32 = 0x00000
-	RAMFim    uint32 = 0x7FFFF
-
-	VRAMInicio uint32 = 0x80000
-	VRAMFim    uint32 = 0x8FFFF
-
-	ReservadoInicio uint32 = 0x90000
-	ReservadoFim    uint32 = 0x9FBFF
-
+	RAMInicio         uint32 = 0x00000
+	RAMFim            uint32 = 0x7FFFF
+	VRAMInicio        uint32 = 0x80000
+	VRAMFim           uint32 = 0x8FFFF
+	ReservadoInicio   uint32 = 0x90000
+	ReservadoFim      uint32 = 0x9FBFF
 	PerifericosInicio uint32 = 0x9FC00
 	PerifericosFim    uint32 = 0x9FFFF
 )
 
-type Memory struct {
-	RAM         []byte
-	VRAM        []byte
-	Perifericos []byte
-}
+type Memory struct{ RAM, VRAM, Perifericos []byte }
 
 func NovaMemoria() *Memory {
 	return &Memory{
@@ -34,90 +26,49 @@ func NovaMemoria() *Memory {
 	}
 }
 
+func (m *Memory) regiao(endereco uint32) ([]byte, int, error) {
+	if m == nil {
+		return nil, 0, fmt.Errorf("memoria nao inicializada")
+	}
+	if endereco%4 != 0 {
+		return nil, 0, fmt.Errorf("endereco desalinhado: 0x%08X", endereco)
+	}
+	var dados []byte
+	var base, fim uint32
+	switch {
+	case endereco >= RAMInicio && endereco <= RAMFim:
+		dados, base, fim = m.RAM, RAMInicio, RAMFim
+	case endereco >= VRAMInicio && endereco <= VRAMFim:
+		dados, base, fim = m.VRAM, VRAMInicio, VRAMFim
+	case endereco >= PerifericosInicio && endereco <= PerifericosFim:
+		dados, base, fim = m.Perifericos, PerifericosInicio, PerifericosFim
+	default:
+		return nil, 0, fmt.Errorf("endereco fora das regioes implementadas: 0x%08X", endereco)
+	}
+	if endereco > fim-3 {
+		return nil, 0, fmt.Errorf("palavra ultrapassa limite da regiao: 0x%08X", endereco)
+	}
+	pos := int(endereco - base)
+	if len(dados) < pos+4 {
+		return nil, 0, fmt.Errorf("regiao de memoria menor que o esperado")
+	}
+	return dados, pos, nil
+}
+
 func (m *Memory) LerComErro(endereco uint32) (uint32, error) {
-	if m == nil {
-		return 0, fmt.Errorf("memoria nao inicializada")
-	}
-
-	if endereco%4 != 0 {
-		return 0, fmt.Errorf("endereco desalinhado: 0x%08X", endereco)
-	}
-
-	if endereco >= RAMInicio && endereco <= RAMFim-3 {
-		pos := int(endereco - RAMInicio)
-		if len(m.RAM) < pos+4 {
-			return 0, fmt.Errorf("RAM menor que o esperado")
-		}
-		return binary.LittleEndian.Uint32(m.RAM[pos : pos+4]), nil
-	}
-
-	if endereco >= VRAMInicio && endereco <= VRAMFim-3 {
-		pos := int(endereco - VRAMInicio)
-		if len(m.VRAM) < pos+4 {
-			return 0, fmt.Errorf("VRAM menor que o esperado")
-		}
-		return binary.LittleEndian.Uint32(m.VRAM[pos : pos+4]), nil
-	}
-
-	if endereco >= PerifericosInicio && endereco <= PerifericosFim-3 {
-		pos := int(endereco - PerifericosInicio)
-		if len(m.Perifericos) < pos+4 {
-			return 0, fmt.Errorf("memoria de perifericos menor que o esperado")
-		}
-		return binary.LittleEndian.Uint32(m.Perifericos[pos : pos+4]), nil
-	}
-
-	return 0, fmt.Errorf("endereco fora das regioes implementadas: 0x%08X", endereco)
-}
-
-func (m *Memory) EscreverComErro(endereco uint32, valor uint32) error {
-	if m == nil {
-		return fmt.Errorf("memoria nao inicializada")
-	}
-
-	if endereco%4 != 0 {
-		return fmt.Errorf("endereco desalinhado: 0x%08X", endereco)
-	}
-
-	if endereco >= RAMInicio && endereco <= RAMFim-3 {
-		pos := int(endereco - RAMInicio)
-		if len(m.RAM) < pos+4 {
-			return fmt.Errorf("RAM menor que o esperado")
-		}
-		binary.LittleEndian.PutUint32(m.RAM[pos:pos+4], valor)
-		return nil
-	}
-
-	if endereco >= VRAMInicio && endereco <= VRAMFim-3 {
-		pos := int(endereco - VRAMInicio)
-		if len(m.VRAM) < pos+4 {
-			return fmt.Errorf("VRAM menor que o esperado")
-		}
-		binary.LittleEndian.PutUint32(m.VRAM[pos:pos+4], valor)
-		return nil
-	}
-
-	if endereco >= PerifericosInicio && endereco <= PerifericosFim-3 {
-		pos := int(endereco - PerifericosInicio)
-		if len(m.Perifericos) < pos+4 {
-			return fmt.Errorf("memoria de perifericos menor que o esperado")
-		}
-		binary.LittleEndian.PutUint32(m.Perifericos[pos:pos+4], valor)
-		return nil
-	}
-
-	return fmt.Errorf("endereco fora das regioes implementadas: 0x%08X", endereco)
-}
-
-// Mantém compatibilidade com o restante do simulador.
-func (m *Memory) Ler(endereco uint32) uint32 {
-	valor, err := m.LerComErro(endereco)
+	dados, pos, err := m.regiao(endereco)
 	if err != nil {
-		return 0
+		return 0, err
 	}
-	return valor
+	return binary.LittleEndian.Uint32(dados[pos : pos+4]), nil
 }
-
-func (m *Memory) Escrever(endereco uint32, valor uint32) {
-	_ = m.EscreverComErro(endereco, valor)
+func (m *Memory) EscreverComErro(endereco, valor uint32) error {
+	dados, pos, err := m.regiao(endereco)
+	if err != nil {
+		return err
+	}
+	binary.LittleEndian.PutUint32(dados[pos:pos+4], valor)
+	return nil
 }
+func (m *Memory) Ler(endereco uint32) uint32      { v, _ := m.LerComErro(endereco); return v }
+func (m *Memory) Escrever(endereco, valor uint32) { _ = m.EscreverComErro(endereco, valor) }
