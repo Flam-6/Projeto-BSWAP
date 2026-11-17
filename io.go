@@ -1,40 +1,37 @@
-
 package main
 
 import (
 	"fmt"
-	"time"
+	"io"
+	"os"
 )
 
-func ExibirVRAM(memoria *Memory) {
-	fmt.Println("\n===== SAIDA DE VIDEO =====")
-
-	for i := 0; i < len(memoria.VRAM); i++ {
-		caractere := memoria.VRAM[i]
-
-		if caractere == 0 {
-			break
-		}
-
-		fmt.Printf("%c", caractere)
-	}
-
-	fmt.Println()
-}
-
+// EscreverTextoVRAM escreve bytes ASCII na VRAM usando o mesmo formato little-endian da memória.
+// Esta função é útil para preparar testes; o programa demonstrativo usa instruções SW da CPU.
 func EscreverTextoVRAM(memoria *Memory, texto string) {
+	if memoria == nil {
+		return
+	}
 	for i := 0; i < len(texto) && i < len(memoria.VRAM); i++ {
 		memoria.VRAM[i] = texto[i]
 	}
 }
 
-func AtualizarVideo(memoria *Memory) {
-	ticker := time.NewTicker(1 * time.Second)
-	defer ticker.Stop()
+func ExibirVRAM(memoria *Memory) { ExibirVRAMEm(memoria, nil) }
 
-	for i := 0; i < 5; i++ {
-		<-ticker.C
-		fmt.Println("\n===== ATUALIZACAO DA VRAM =====")
-		ExibirVRAM(memoria)
+func ExibirVRAMEm(memoria *Memory, saida io.Writer) {
+	if memoria == nil {
+		return
 	}
+	if saida == nil {
+		saida = os.Stdout
+	}
+	fmt.Fprintln(saida, "\n===== SAIDA DE VIDEO PELA VRAM =====")
+	for _, caractere := range memoria.VRAM {
+		if caractere == 0 {
+			break
+		}
+		fmt.Fprintf(saida, "%c", caractere)
+	}
+	fmt.Fprintln(saida)
 }
