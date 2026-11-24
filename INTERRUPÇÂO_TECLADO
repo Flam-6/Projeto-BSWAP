@@ -1,0 +1,83 @@
+# Interrupção externa via teclado
+
+## Objetivo
+
+Esta funcionalidade implementa a demonstração do item de pontuação extra “Interrupção externa via teclado”: uma tecla específica solicita uma interrupção, a CPU executa uma rotina previamente armazenada na RAM e, após o tratamento, retorna ao programa principal.
+
+A implementação é didática. A entrada vem do terminal e exige que o usuário pressione Enter; não é feita captura de tecla em modo raw.
+
+## Como executar
+
+Com Go 1.20 ou superior, abra o terminal na pasta do projeto e execute:
+
+```bash
+go run . teclado
+```
+
+O terminal exibirá:
+
+```text
+=== INTERRUPCAO EXTERNA VIA TECLADO ===
+A CPU esta executando um loop na RAM.
+Digite 'i' + Enter para gerar a interrupcao; 'q' + Enter para sair.
+```
+
+- `i` + Enter: solicita uma interrupção.
+- `q` + Enter: encerra a demonstração.
+- Outras teclas não solicitam interrupção.
+
+Após digitar `i`, a saída esperada é semelhante a:
+
+```text
+Interrupcao tratada! Tecla recebida: 'i' | retorno ao PC 0x00000200
+```
+
+O teste manual pode ser repetido várias vezes antes de encerrar com `q`.
+
+## Organização da memória e fluxo
+
+A demonstração utiliza os seguintes endereços:
+
+| Elemento | Endereço |
+|---|---:|
+| Vetor/rotina de interrupção | `0x00000100` |
+| Programa principal | `0x00000200` |
+| Registrador de dados do teclado | `0x0009FC00` |
+
+O programa principal executa um desvio condicional para si mesmo, formando um loop na RAM. A rotina de interrupção é carregada previamente no endereço `0x100` e contém estas instruções:
+
+| Ordem | Instrução | Função |
+|---:|---|---|
+| 1 | `LW x21, 0(x22)` | Lê o código ASCII do periférico para `x21` |
+| 2 | `ADDI x20, x20, 1` | Incrementa o contador de interrupções tratadas |
+| 3 | `MRET` | Restaura o PC salvo e retorna ao programa principal |
+
+O registrador `x22` recebe o endereço do registrador de dados do teclado (`0x9FC00`). Quando o usuário digita `i`, `ProcessarTecla` grava o código ASCII da tecla nesse endereço e solicita ao barramento uma interrupção com vetor `0x100`.
+
+No próximo ciclo da CPU, o barramento entrega a solicitação. A CPU salva o PC atual, marca que está em atendimento de interrupção e passa a buscar instruções a partir do vetor. Ao executar `MRET`, o PC salvo é restaurado e a execução continua no programa principal.
+
+## Arquivos envolvidos
+
+- `keyboard.go`: recebe as linhas digitadas, simula o periférico, grava o código ASCII e solicita a interrupção.
+- `bus.go`: mantém a solicitação pendente e entrega o vetor de interrupção à CPU.
+- `cpu.go`: verifica a interrupção antes do fetch, salva o endereço de retorno, executa a rotina e implementa o retorno didático por `MRET`.
+- `memory.go`: disponibiliza o endereço de periférico mapeado em memória.
+- `main_test.go`: contém o teste `TestInterrupcaoViaTecladoComRotinaNaRAM`.
+
+## Testes
+
+Execute o teste específico:
+
+```bash
+go test -v -run TestInterrupcaoViaTecladoComRotinaNaRAM
+```
+
+Execute toda a suíte:
+
+```bash
+go test -v
+```
+
+## Limitações
+
+O mecanismo não implementa o conjunto completo de CSRs, níveis de privilégio, máscaras ou prioridades de interrupção da arquitetura RISC-V. O teclado é simulado pela entrada de texto do terminal e pelo registrador de periférico mapeado em memória. O retorno `MRET` é uma implementação simplificada que restaura o PC salvo pela CPU.
